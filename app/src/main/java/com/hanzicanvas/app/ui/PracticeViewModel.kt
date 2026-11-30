@@ -3,6 +3,7 @@ package com.hanzicanvas.app.ui
 import androidx.lifecycle.ViewModel
 import com.hanzicanvas.app.model.AppScreen
 import com.hanzicanvas.app.model.GridStyle
+import com.hanzicanvas.app.model.PracticeItem
 import com.hanzicanvas.app.model.PracticeUiState
 import com.hanzicanvas.app.model.ReviewStatus
 import com.hanzicanvas.app.model.SpeechDialect
@@ -17,6 +18,9 @@ class PracticeViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(PracticeUiState())
     val uiState: StateFlow<PracticeUiState> = _uiState.asStateFlow()
+
+    private fun clearAllStrokes(items: List<PracticeItem>): List<PracticeItem> =
+        items.map { if (it.strokes.isEmpty()) it else it.copy(strokes = emptyList()) }
 
     fun updateInputText(text: String) {
         _uiState.update { it.copy(rawInputText = text) }
@@ -138,24 +142,38 @@ class PracticeViewModel : ViewModel() {
 
     fun goNext() {
         _uiState.update { state ->
+            val clearedItems = clearAllStrokes(state.allItems)
             if (state.currentQueueIndex + 1 < state.activeQueueIds.size) {
                 state.copy(
+                    allItems = clearedItems,
                     currentQueueIndex = state.currentQueueIndex + 1,
                     isFlipped = false,
                     showReferenceOverlay = false
                 )
             } else {
-                state.copy(isSessionComplete = true, isFlipped = false)
+                state.copy(
+                    allItems = clearedItems,
+                    isSessionComplete = true,
+                    isFlipped = false,
+                    showReferenceOverlay = false
+                )
             }
         }
     }
 
     fun goPrevious() {
         _uiState.update { state ->
+            val clearedItems = clearAllStrokes(state.allItems)
             if (state.isSessionComplete) {
-                state.copy(isSessionComplete = false, isFlipped = false)
+                state.copy(
+                    allItems = clearedItems,
+                    isSessionComplete = false,
+                    isFlipped = false,
+                    showReferenceOverlay = false
+                )
             } else if (state.currentQueueIndex > 0) {
                 state.copy(
+                    allItems = clearedItems,
                     currentQueueIndex = state.currentQueueIndex - 1,
                     isFlipped = false,
                     showReferenceOverlay = false
@@ -164,11 +182,34 @@ class PracticeViewModel : ViewModel() {
         }
     }
 
+    fun jumpToToken(tokenIndex: Int) {
+        _uiState.update { state ->
+            val targetItem = state.allItems.firstOrNull { it.tokenIndex == tokenIndex }
+                ?: return@update state
+            val targetQueueIndex = state.activeQueueIds.indexOf(targetItem.id)
+            if (targetQueueIndex == -1) return@update state
+
+            state.copy(
+                allItems = clearAllStrokes(state.allItems),
+                currentQueueIndex = targetQueueIndex,
+                isSessionComplete = false,
+                isFlipped = false,
+                showReferenceOverlay = false
+            )
+        }
+    }
+
     fun markCurrentAndAdvance(status: ReviewStatus) {
         val currentId = _uiState.value.currentItem?.id ?: return
         _uiState.update { state ->
             val updatedItems = state.allItems.map { item ->
-                if (item.id == currentId) item.copy(status = status) else item
+                if (item.id == currentId) {
+                    item.copy(status = status, strokes = emptyList())
+                } else if (item.strokes.isNotEmpty()) {
+                    item.copy(strokes = emptyList())
+                } else {
+                    item
+                }
             }
             val nextIndex = state.currentQueueIndex + 1
             if (nextIndex < state.activeQueueIds.size) {
@@ -196,10 +237,9 @@ class PracticeViewModel : ViewModel() {
                 .map { it.id }
             if (retryIds.isEmpty()) return@update state
 
-            // Clear previous strokes on retry items so the user writes them fresh
             val clearedItems = state.allItems.map { item ->
                 if (item.id in retryIds) item.copy(strokes = emptyList(), status = ReviewStatus.UNGRADED)
-                else item
+                else item.copy(strokes = emptyList())
             }
             state.copy(
                 allItems = clearedItems,
