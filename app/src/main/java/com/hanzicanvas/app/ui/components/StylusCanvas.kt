@@ -3,7 +3,7 @@ package com.hanzicanvas.app.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachPointer
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
@@ -79,11 +79,11 @@ fun StylusCanvas(
 
         val inputModifier = if (interactive) {
             Modifier.pointerInput(Unit) {
-                awaitEachPointer {
+                awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val isStylus = down.type == PointerType.Stylus || down.type == PointerType.Eraser
                     if (currentStylusOnly && !isStylus) {
-                        return@awaitEachPointer
+                        return@awaitEachGesture
                     }
 
                     val w = size.width.toFloat().coerceAtLeast(1f)
