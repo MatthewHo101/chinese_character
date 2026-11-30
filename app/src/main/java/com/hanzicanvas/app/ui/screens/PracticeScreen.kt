@@ -1,9 +1,11 @@
 package com.hanzicanvas.app.ui.screens
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,11 +19,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.ClickableText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -30,6 +36,8 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Layers
@@ -57,16 +65,20 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,13 +114,52 @@ fun PracticeScreen(
     onPrevious: () -> Unit,
     onGrade: (ReviewStatus) -> Unit,
     onStartRetryRound: () -> Unit,
-    onRestartFull: () -> Unit
+    onRestartFull: () -> Unit,
+    clickableTokenIndices: Set<Int>? = null,
+    onJumpToToken: (Int) -> Unit = {}
 ) {
     val currentItem = uiState.currentItem
 
     LaunchedEffect(currentItem?.id, uiState.autoSpeak, uiState.isSessionComplete) {
         if (uiState.autoSpeak && !uiState.isSessionComplete && currentItem != null) {
             onSpeakCharacter(currentItem.character)
+        }
+    }
+
+    // Never retain strokes when switching to another character
+    LaunchedEffect(currentItem?.id) {
+        if (currentItem != null && currentItem.strokes.isNotEmpty()) {
+            onClear()
+        }
+    }
+
+    val handleNext: () -> Unit = {
+        if (currentItem?.strokes?.isNotEmpty() == true) {
+            onClear()
+        }
+        onNext()
+    }
+
+    val handlePrevious: () -> Unit = {
+        if (currentItem?.strokes?.isNotEmpty() == true) {
+            onClear()
+        }
+        onPrevious()
+    }
+
+    val handleGrade: (ReviewStatus) -> Unit = { status ->
+        if (currentItem?.strokes?.isNotEmpty() == true) {
+            onClear()
+        }
+        onGrade(status)
+    }
+
+    val handleJumpToToken: (Int) -> Unit = { tokenIndex ->
+        if (tokenIndex != currentItem?.tokenIndex) {
+            if (currentItem?.strokes?.isNotEmpty() == true) {
+                onClear()
+            }
+            onJumpToToken(tokenIndex)
         }
     }
 
@@ -184,7 +235,7 @@ fun PracticeScreen(
             return@Scaffold
         }
 
-        // Single-screen layout sized for compact 3:2 tablets (e.g. OPPO Pad Mini) with zero scrolling.
+        // Single-screen layout sized for compact 3:2 tablets (e.g. OPPO Pad Mini) with zero page scrolling.
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -199,10 +250,10 @@ fun PracticeScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Left pane: compact cue/audio card + bottom grade/nav bar
+                    // Left pane: expandable cue/audio card + bottom grade/nav bar
                     Column(
                         modifier = Modifier
-                            .weight(0.38f)
+                            .weight(0.40f)
                             .fillMaxHeight(),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -213,6 +264,9 @@ fun PracticeScreen(
                             showPinyin = uiState.showPinyin,
                             autoSpeak = uiState.autoSpeak,
                             ttsStatusMessage = uiState.ttsStatusMessage,
+                            isLandscape = true,
+                            clickableTokenIndices = clickableTokenIndices,
+                            onJumpToToken = handleJumpToToken,
                             onToggleContext = onToggleContext,
                             onTogglePinyin = onTogglePinyin,
                             onToggleAutoSpeak = onToggleAutoSpeak,
@@ -220,23 +274,26 @@ fun PracticeScreen(
                             onSpeakContext = { onSpeakContext(currentItem.contextSentence) },
                             onRetryTts = onRetryTts,
                             onInstallTtsVoice = onInstallTtsVoice,
-                            onOpenTtsSettings = onOpenTtsSettings
+                            onOpenTtsSettings = onOpenTtsSettings,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+
+                        Spacer(Modifier.height(10.dp))
 
                         CompactBottomBar(
                             isFlipped = uiState.isFlipped,
                             canGoPrevious = uiState.currentQueueIndex > 0,
                             isLastItem = isLastItem,
-                            onPrevious = onPrevious,
-                            onNext = onNext,
-                            onGrade = onGrade
+                            onPrevious = handlePrevious,
+                            onNext = handleNext,
+                            onGrade = handleGrade
                         )
                     }
 
                     // Right pane: square writing canvas + vertical action rail (with Next Word) right beside it
                     Row(
                         modifier = Modifier
-                            .weight(0.62f)
+                            .weight(0.60f)
                             .fillMaxHeight(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -260,12 +317,12 @@ fun PracticeScreen(
                             onClear = onClear,
                             onToggleOverlay = onToggleOverlay,
                             onToggleFlip = onToggleFlip,
-                            onNext = onNext
+                            onNext = handleNext
                         )
                     }
                 }
             } else {
-                // Portrait compact tablet layout: fits 100% on screen with no scrolling
+                // Portrait compact tablet layout: fits 100% on screen with scrollable context box
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -277,6 +334,9 @@ fun PracticeScreen(
                         showPinyin = uiState.showPinyin,
                         autoSpeak = uiState.autoSpeak,
                         ttsStatusMessage = uiState.ttsStatusMessage,
+                        isLandscape = false,
+                        clickableTokenIndices = clickableTokenIndices,
+                        onJumpToToken = handleJumpToToken,
                         onToggleContext = onToggleContext,
                         onTogglePinyin = onTogglePinyin,
                         onToggleAutoSpeak = onToggleAutoSpeak,
@@ -287,7 +347,7 @@ fun PracticeScreen(
                         onOpenTtsSettings = onOpenTtsSettings
                     )
 
-                    // Writing canvas fills all remaining height, with Next Word & tools right beside it
+                    // Writing canvas fills remaining height (scaled slightly smaller inside FlippableCanvasArea)
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -314,7 +374,7 @@ fun PracticeScreen(
                             onClear = onClear,
                             onToggleOverlay = onToggleOverlay,
                             onToggleFlip = onToggleFlip,
-                            onNext = onNext
+                            onNext = handleNext
                         )
                     }
 
@@ -322,9 +382,9 @@ fun PracticeScreen(
                         isFlipped = uiState.isFlipped,
                         canGoPrevious = uiState.currentQueueIndex > 0,
                         isLastItem = isLastItem,
-                        onPrevious = onPrevious,
-                        onNext = onNext,
-                        onGrade = onGrade
+                        onPrevious = handlePrevious,
+                        onNext = handleNext,
+                        onGrade = handleGrade
                     )
                 }
             }
@@ -332,6 +392,14 @@ fun PracticeScreen(
     }
 }
 
+private fun isCjkChar(c: Char): Boolean {
+    val code = c.code
+    return (code in 0x4E00..0x9FFF) ||
+        (code in 0x3400..0x4DBF) ||
+        (code in 0xF900..0xFAFF)
+}
+
+@Suppress("DEPRECATION")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CueAndAudioCard(
@@ -341,6 +409,9 @@ private fun CueAndAudioCard(
     showPinyin: Boolean,
     autoSpeak: Boolean,
     ttsStatusMessage: String?,
+    isLandscape: Boolean,
+    clickableTokenIndices: Set<Int>?,
+    onJumpToToken: (Int) -> Unit,
     onToggleContext: () -> Unit,
     onTogglePinyin: () -> Unit,
     onToggleAutoSpeak: () -> Unit,
@@ -348,19 +419,24 @@ private fun CueAndAudioCard(
     onSpeakContext: () -> Unit,
     onRetryTts: () -> Unit,
     onInstallTtsVoice: () -> Unit,
-    onOpenTtsSettings: () -> Unit
+    onOpenTtsSettings: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val highlightBg = MaterialTheme.colorScheme.primaryContainer
     val highlightFg = MaterialTheme.colorScheme.onPrimaryContainer
+    val clickableWordColor = MaterialTheme.colorScheme.primary
+    val normalTextColor = MaterialTheme.colorScheme.onSurface
 
-    val contextAnnotated = if (showContext) {
-        val windowStart = (item.tokenIndex - 12).coerceAtLeast(0)
-        val windowEnd = (item.tokenIndex + 13).coerceAtMost(tokens.size)
+    var isContextExpanded by remember { mutableStateOf(false) }
+    val contextScrollState = rememberScrollState()
+    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+
+    var currentBlankStartOffset = 0
+    val contextAnnotated = if (showContext && tokens.isNotEmpty()) {
         buildAnnotatedString {
-            if (windowStart > 0) append("…")
-            for (i in windowStart until windowEnd) {
-                val token = tokens[i]
+            tokens.forEachIndexed { i, token ->
                 if (i == item.tokenIndex) {
+                    currentBlankStartOffset = length
                     withStyle(
                         SpanStyle(
                             background = highlightBg,
@@ -371,16 +447,46 @@ private fun CueAndAudioCard(
                         append(" ___ ")
                     }
                 } else {
-                    append(token.text)
+                    val isTargetWord = clickableTokenIndices?.contains(i)
+                        ?: token.text.any(::isCjkChar)
+
+                    if (isTargetWord) {
+                        pushStringAnnotation(tag = "TOKEN_INDEX", annotation = i.toString())
+                        withStyle(
+                            SpanStyle(
+                                color = clickableWordColor,
+                                textDecoration = TextDecoration.Underline
+                            )
+                        ) {
+                            append(token.text)
+                        }
+                        pop()
+                    } else {
+                        withStyle(SpanStyle(color = normalTextColor)) {
+                            append(token.text)
+                        }
+                    }
                 }
             }
-            if (windowEnd < tokens.size) append("…")
         }
     } else {
         null
     }
 
+    // Auto-scroll passage so the active word's blank stays visible
+    LaunchedEffect(item.tokenIndex, showContext, isContextExpanded, textLayoutResult) {
+        val layout = textLayoutResult ?: return@LaunchedEffect
+        val textLength = layout.layoutInput.text.length
+        if (showContext && textLength > 0) {
+            val safeOffset = currentBlankStartOffset.coerceIn(0, textLength - 1)
+            val line = layout.getLineForOffset(safeOffset)
+            val targetY = (layout.getLineTop(line) - 16f).toInt().coerceAtLeast(0)
+            contextScrollState.animateScrollTo(targetY)
+        }
+    }
+
     Card(
+        modifier = modifier.animateContentSize(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -426,19 +532,88 @@ private fun CueAndAudioCard(
             }
 
             if (contextAnnotated != null) {
-                Text(
-                    text = contextAnnotated,
-                    style = MaterialTheme.typography.titleMedium.copy(lineHeight = 26.sp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                val collapsedMaxHeight = if (isLandscape) 84.dp else 68.dp
+                val expandedMaxHeight = if (isLandscape) 300.dp else 210.dp
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { isContextExpanded = !isContextExpanded }
+                                .padding(bottom = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isContextExpanded) "Passage (tap any word)" else "Tap to expand passage",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (isContextExpanded) "Collapse" else "Expand",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Icon(
+                                    imageVector = if (isContextExpanded) {
+                                        Icons.Rounded.ExpandLess
+                                    } else {
+                                        Icons.Rounded.ExpandMore
+                                    },
+                                    contentDescription = if (isContextExpanded) "Collapse passage" else "Expand passage",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = if (isContextExpanded) expandedMaxHeight else collapsedMaxHeight)
+                                .verticalScroll(contextScrollState)
+                        ) {
+                            ClickableText(
+                                text = contextAnnotated,
+                                modifier = Modifier.fillMaxWidth(),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    lineHeight = 28.sp,
+                                    color = normalTextColor
+                                ),
+                                onTextLayout = { textLayoutResult = it },
+                                onClick = { offset ->
+                                    contextAnnotated
+                                        .getStringAnnotations(
+                                            tag = "TOKEN_INDEX",
+                                            start = offset,
+                                            end = offset
+                                        )
+                                        .firstOrNull()
+                                        ?.item
+                                        ?.toIntOrNull()
+                                        ?.let(onJumpToToken)
+                                }
+                            )
+                        }
+                    }
+                }
             }
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (showPinyin) {
                     Surface(
@@ -504,7 +679,8 @@ private fun FlippableCanvasArea(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        val side = minOf(maxWidth, maxHeight)
+        // Slightly smaller square writing space (82% of available bounds)
+        val side = minOf(maxWidth, maxHeight) * 0.82f
 
         Box(
             modifier = Modifier
