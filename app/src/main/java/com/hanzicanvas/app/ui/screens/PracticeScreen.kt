@@ -438,7 +438,7 @@ private fun CueAndAudioCard(
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically
+                
             ) {
                 if (showPinyin) {
                     Surface(
