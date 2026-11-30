@@ -97,7 +97,8 @@ fun HanziCanvasApp(viewModel: PracticeViewModel = viewModel()) {
             onPrevious = viewModel::goPrevious,
             onGrade = viewModel::markCurrentAndAdvance,
             onStartRetryRound = viewModel::startRetryRound,
-            onRestartFull = viewModel::restartFullParagraph
+            onRestartFull = viewModel::restartFullParagraph,
+            onJumpToToken = viewModel::jumpToToken
         )
     }
 }
