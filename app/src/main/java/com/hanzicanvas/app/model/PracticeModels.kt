@@ -60,6 +60,7 @@ data class PracticeUiState(
     val isSessionComplete: Boolean = false,
     val isFlipped: Boolean = false,
     val showReferenceOverlay: Boolean = false,
+    val showContext: Boolean = true,
     val showPinyin: Boolean = true,
     val stylusOnly: Boolean = true,
     val autoSpeak: Boolean = false,

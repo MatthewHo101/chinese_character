@@ -11,6 +11,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hanzicanvas.app.model.AppScreen
 import com.hanzicanvas.app.ui.PracticeViewModel
@@ -46,8 +49,16 @@ fun HanziCanvasApp(viewModel: PracticeViewModel = viewModel()) {
         ttsManager.setDialect(uiState.speechDialect)
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(context, ttsManager) {
+        val lifecycle = (context as? LifecycleOwner)?.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                ttsManager.refreshIfNeeded()
+            }
+        }
+        lifecycle?.addObserver(observer)
         onDispose {
+            lifecycle?.removeObserver(observer)
             ttsManager.shutdown()
         }
     }
@@ -58,6 +69,9 @@ fun HanziCanvasApp(viewModel: PracticeViewModel = viewModel()) {
             onTextChange = viewModel::updateInputText,
             onLoadSample = viewModel::loadSampleParagraph,
             onDialectChange = viewModel::setSpeechDialect,
+            onRetryTts = ttsManager::retry,
+            onInstallTtsVoice = ttsManager::installVoiceData,
+            onOpenTtsSettings = ttsManager::openTtsSettings,
             onStartPractice = viewModel::startPractice
         )
 
@@ -69,12 +83,16 @@ fun HanziCanvasApp(viewModel: PracticeViewModel = viewModel()) {
             onClear = viewModel::clearCanvas,
             onToggleFlip = viewModel::toggleFlip,
             onToggleOverlay = viewModel::toggleReferenceOverlay,
+            onToggleContext = viewModel::toggleContext,
             onTogglePinyin = viewModel::togglePinyin,
             onToggleStylusOnly = viewModel::toggleStylusOnly,
             onToggleAutoSpeak = viewModel::toggleAutoSpeak,
             onCycleGrid = viewModel::cycleGridStyle,
             onSpeakCharacter = { ch -> ttsManager.speak(ch.toString(), speechRate = 0.78f) },
             onSpeakContext = { sentence -> ttsManager.speak(sentence, speechRate = 0.90f) },
+            onRetryTts = ttsManager::retry,
+            onInstallTtsVoice = ttsManager::installVoiceData,
+            onOpenTtsSettings = ttsManager::openTtsSettings,
             onNext = viewModel::goNext,
             onPrevious = viewModel::goPrevious,
             onGrade = viewModel::markCurrentAndAdvance,

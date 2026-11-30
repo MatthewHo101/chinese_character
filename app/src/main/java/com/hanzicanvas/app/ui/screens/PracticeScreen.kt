@@ -76,6 +76,7 @@ import com.hanzicanvas.app.model.PracticeUiState
 import com.hanzicanvas.app.model.ReviewStatus
 import com.hanzicanvas.app.model.StrokePath
 import com.hanzicanvas.app.ui.components.StylusCanvas
+import com.hanzicanvas.app.ui.components.TtsStatusBanner
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,12 +88,16 @@ fun PracticeScreen(
     onClear: () -> Unit,
     onToggleFlip: () -> Unit,
     onToggleOverlay: () -> Unit,
+    onToggleContext: () -> Unit,
     onTogglePinyin: () -> Unit,
     onToggleStylusOnly: () -> Unit,
     onToggleAutoSpeak: () -> Unit,
     onCycleGrid: () -> Unit,
     onSpeakCharacter: (Char) -> Unit,
     onSpeakContext: (String) -> Unit,
+    onRetryTts: () -> Unit,
+    onInstallTtsVoice: () -> Unit,
+    onOpenTtsSettings: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onGrade: (ReviewStatus) -> Unit,
@@ -203,13 +208,18 @@ fun PracticeScreen(
                         CueAndAudioCard(
                             tokens = uiState.tokens,
                             item = currentItem,
+                            showContext = uiState.showContext,
                             showPinyin = uiState.showPinyin,
                             autoSpeak = uiState.autoSpeak,
                             ttsStatusMessage = uiState.ttsStatusMessage,
+                            onToggleContext = onToggleContext,
                             onTogglePinyin = onTogglePinyin,
                             onToggleAutoSpeak = onToggleAutoSpeak,
                             onSpeakCharacter = { onSpeakCharacter(currentItem.character) },
-                            onSpeakContext = { onSpeakContext(currentItem.contextSentence) }
+                            onSpeakContext = { onSpeakContext(currentItem.contextSentence) },
+                            onRetryTts = onRetryTts,
+                            onInstallTtsVoice = onInstallTtsVoice,
+                            onOpenTtsSettings = onOpenTtsSettings
                         )
 
                         FlipAndGradeCard(
@@ -263,13 +273,18 @@ fun PracticeScreen(
                     CueAndAudioCard(
                         tokens = uiState.tokens,
                         item = currentItem,
+                        showContext = uiState.showContext,
                         showPinyin = uiState.showPinyin,
                         autoSpeak = uiState.autoSpeak,
                         ttsStatusMessage = uiState.ttsStatusMessage,
+                        onToggleContext = onToggleContext,
                         onTogglePinyin = onTogglePinyin,
                         onToggleAutoSpeak = onToggleAutoSpeak,
                         onSpeakCharacter = { onSpeakCharacter(currentItem.character) },
-                        onSpeakContext = { onSpeakContext(currentItem.contextSentence) }
+                        onSpeakContext = { onSpeakContext(currentItem.contextSentence) },
+                        onRetryTts = onRetryTts,
+                        onInstallTtsVoice = onInstallTtsVoice,
+                        onOpenTtsSettings = onOpenTtsSettings
                     )
 
                     FlippableCanvasArea(
@@ -311,39 +326,48 @@ fun PracticeScreen(
 private fun CueAndAudioCard(
     tokens: List<ParagraphToken>,
     item: PracticeItem,
+    showContext: Boolean,
     showPinyin: Boolean,
     autoSpeak: Boolean,
     ttsStatusMessage: String?,
+    onToggleContext: () -> Unit,
     onTogglePinyin: () -> Unit,
     onToggleAutoSpeak: () -> Unit,
     onSpeakCharacter: () -> Unit,
-    onSpeakContext: () -> Unit
+    onSpeakContext: () -> Unit,
+    onRetryTts: () -> Unit,
+    onInstallTtsVoice: () -> Unit,
+    onOpenTtsSettings: () -> Unit
 ) {
     val highlightBg = MaterialTheme.colorScheme.primaryContainer
     val highlightFg = MaterialTheme.colorScheme.onPrimaryContainer
 
-    // Build a focused window of tokens around the target character
-    val windowStart = (item.tokenIndex - 14).coerceAtLeast(0)
-    val windowEnd = (item.tokenIndex + 15).coerceAtMost(tokens.size)
-    val contextAnnotated = buildAnnotatedString {
-        if (windowStart > 0) append("…")
-        for (i in windowStart until windowEnd) {
-            val token = tokens[i]
-            if (i == item.tokenIndex) {
-                withStyle(
-                    SpanStyle(
-                        background = highlightBg,
-                        color = highlightFg,
-                        fontWeight = FontWeight.Bold
-                    )
-                ) {
-                    append("  ___  ")
+    val contextAnnotated = if (showContext) {
+        // Build a focused window of tokens around the target character
+        val windowStart = (item.tokenIndex - 14).coerceAtLeast(0)
+        val windowEnd = (item.tokenIndex + 15).coerceAtMost(tokens.size)
+        buildAnnotatedString {
+            if (windowStart > 0) append("…")
+            for (i in windowStart until windowEnd) {
+                val token = tokens[i]
+                if (i == item.tokenIndex) {
+                    withStyle(
+                        SpanStyle(
+                            background = highlightBg,
+                            color = highlightFg,
+                            fontWeight = FontWeight.Bold
+                        )
+                    ) {
+                        append("  ___  ")
+                    }
+                } else {
+                    append(token.text)
                 }
-            } else {
-                append(token.text)
             }
+            if (windowEnd < tokens.size) append("…")
         }
-        if (windowEnd < tokens.size) append("…")
+    } else {
+        null
     }
 
     Card(
@@ -356,17 +380,31 @@ private fun CueAndAudioCard(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Paragraph Context",
+                    text = if (showContext) "Paragraph Context" else "Audio Cue",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = showContext,
+                        onClick = onToggleContext,
+                        label = { Text("Context") },
+                        leadingIcon = {
+                            Icon(
+                                if (showContext) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    )
                     FilterChip(
                         selected = showPinyin,
                         onClick = onTogglePinyin,
@@ -387,11 +425,13 @@ private fun CueAndAudioCard(
                 }
             }
 
-            Text(
-                text = contextAnnotated,
-                style = MaterialTheme.typography.titleLarge.copy(lineHeight = 34.sp),
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            if (contextAnnotated != null) {
+                Text(
+                    text = contextAnnotated,
+                    style = MaterialTheme.typography.titleLarge.copy(lineHeight = 34.sp),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
 
             if (showPinyin) {
                 Surface(
@@ -417,18 +457,21 @@ private fun CueAndAudioCard(
                     Spacer(Modifier.width(6.dp))
                     Text("Speak Character")
                 }
-                OutlinedButton(onClick = onSpeakContext) {
-                    Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Speak Sentence")
+                if (showContext) {
+                    OutlinedButton(onClick = onSpeakContext) {
+                        Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Speak Sentence")
+                    }
                 }
             }
 
             if (ttsStatusMessage != null) {
-                Text(
-                    text = ttsStatusMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
+                TtsStatusBanner(
+                    message = ttsStatusMessage,
+                    onRetryTts = onRetryTts,
+                    onInstallTtsVoice = onInstallTtsVoice,
+                    onOpenTtsSettings = onOpenTtsSettings
                 )
             }
         }

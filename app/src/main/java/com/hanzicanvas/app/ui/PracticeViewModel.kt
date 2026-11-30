@@ -109,6 +109,10 @@ class PracticeViewModel : ViewModel() {
         _uiState.update { it.copy(showReferenceOverlay = !it.showReferenceOverlay) }
     }
 
+    fun toggleContext() {
+        _uiState.update { it.copy(showContext = !it.showContext) }
+    }
+
     fun togglePinyin() {
         _uiState.update { it.copy(showPinyin = !it.showPinyin) }
     }

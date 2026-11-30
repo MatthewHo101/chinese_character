@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hanzicanvas.app.model.PracticeUiState
 import com.hanzicanvas.app.model.SpeechDialect
+import com.hanzicanvas.app.ui.components.TtsStatusBanner
 import com.hanzicanvas.app.util.ChineseTextParser
 import kotlinx.coroutines.launch
 
@@ -51,6 +52,9 @@ fun InputScreen(
     onTextChange: (String) -> Unit,
     onLoadSample: () -> Unit,
     onDialectChange: (SpeechDialect) -> Unit,
+    onRetryTts: () -> Unit,
+    onInstallTtsVoice: () -> Unit,
+    onOpenTtsSettings: () -> Unit,
     onStartPractice: () -> Unit
 ) {
     val context = LocalContext.current
@@ -198,6 +202,15 @@ fun InputScreen(
                                     )
                                 }
                             }
+                        }
+
+                        if (uiState.ttsStatusMessage != null) {
+                            TtsStatusBanner(
+                                message = uiState.ttsStatusMessage,
+                                onRetryTts = onRetryTts,
+                                onInstallTtsVoice = onInstallTtsVoice,
+                                onOpenTtsSettings = onOpenTtsSettings
+                            )
                         }
                     }
                 }
